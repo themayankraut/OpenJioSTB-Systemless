@@ -72,13 +72,13 @@ def root_shell(
     if rc == 0 and out.strip() == "0":
         return adb_shell(serial, script, timeout=timeout)
 
-    rc_su, out_su, _ = adb_shell(serial, "command -v su >/dev/null 2>&1 && su -c 'id -u'", timeout=10)
+    rc_su, out_su, _ = adb_shell(serial, "PATH=/debug_ramdisk:/sbin:$PATH; command -v su >/dev/null 2>&1 && su -c 'id -u'", timeout=10)
     if rc_su == 0 and out_su.strip() == "0":
         b64 = base64.b64encode(script.encode("utf-8")).decode("ascii")
         tmp_sh = "/data/local/tmp/_ojtk_su.sh"
         cmd = (
             f"echo {b64} | base64 -d > {tmp_sh} && chmod 755 {tmp_sh} && "
-            f"su -c 'sh {tmp_sh}'; _r=$?; rm -f {tmp_sh}; exit $_r"
+            f"PATH=/debug_ramdisk:/sbin:$PATH su -c 'sh {tmp_sh}'; _r=$?; rm -f {tmp_sh}; exit $_r"
         )
         return adb_shell(serial, cmd, timeout=timeout)
 
@@ -120,8 +120,9 @@ echo "UID=$(id -u)"
 echo "VERITY=$(ls /dev/block/mapper/*-verity 2>/dev/null | wc -l)"
 echo "UDC=$(ls /sys/class/udc/ 2>/dev/null | tr '\\n' ' ')"
 echo "ROOTSHELL=$([ -f /data/local/tmp/rootshell2.jar ] && echo 1 || echo 0)"
-echo "MAGISK_VER=$(magisk -v 2>/dev/null || echo none)"
-echo "SU_OK=$(su -c 'id -u' 2>/dev/null || echo 0)"
+MAGISK_BIN=$(PATH=/debug_ramdisk:/sbin:$PATH command -v magisk 2>/dev/null || { [ -x /debug_ramdisk/magisk ] && echo /debug_ramdisk/magisk; } || { [ -x /sbin/magisk ] && echo /sbin/magisk; } || echo "")
+echo "MAGISK_VER=$( ([ -n "$MAGISK_BIN" ] && $MAGISK_BIN -v 2>/dev/null) || (pgrep -x magiskd >/dev/null 2>&1 && echo installed) || echo none)"
+echo "SU_OK=$( (PATH=/debug_ramdisk:/sbin:$PATH command -v su >/dev/null 2>&1 && PATH=/debug_ramdisk:/sbin:$PATH su -c 'id -u' 2>/dev/null) || echo no)"
 echo "HOME_ACT=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -n 1)"
 echo "ADB_SECURE=$(getprop ro.adb.secure)"
 echo "DATA_DF=$(df -h /data 2>/dev/null | tail -n 1)"
@@ -136,7 +137,7 @@ echo "DATA_DF=$(df -h /data 2>/dev/null | tail -n 1)"
     info["unlocked"] = info.get("VBOOT") == "orange"
     info["permissive"] = info.get("SELINUX") == "Permissive"
     info["is_root_adb"] = info.get("UID") == "0"
-    info["has_magisk"] = info.get("MAGISK_VER", "none") != "none" or info.get("SU_OK") == "0"
+    info["has_magisk"] = (info.get("MAGISK_VER", "none") not in ("", "none")) or (info.get("SU_OK") == "0")
     info["adb_rsa_auth"] = info.get("ADB_SECURE") == "1"
     return info
 
