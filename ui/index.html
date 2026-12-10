@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpenJioSTB-Systemless</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="title">OpenJioSTB-Systemless</span>
+      <span class="meta">by themayankraut · PolyForm Strict 1.0.0</span>
+    </div>
+    <div class="conn-bar">
+      <select id="deviceSelect"></select>
+      <button id="btnScan" class="btn">Scan</button>
+      <input id="ipInput" type="text" value="192.168.10.2:5555" placeholder="IP:5555" />
+      <button id="btnConnect" class="btn">Connect</button>
+      <button id="btnProbe" class="btn primary">Probe</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="left-col">
+      <div class="panel">
+        <div class="panel-hd">Device State</div>
+        <table class="kv-table" id="deviceTable">
+          <tbody>
+            <tr><td>Model / Build</td><td id="dModel">—</td></tr>
+            <tr><td>Serial / Slot</td><td id="dSerial">—</td></tr>
+            <tr><td>Bootloader</td><td id="dBootloader">—</td></tr>
+            <tr><td>SELinux</td><td id="dSelinux">—</td></tr>
+            <tr><td>Magisk</td><td id="dMagisk">—</td></tr>
+            <tr><td>ADB Auth / UDC</td><td id="dAdb">—</td></tr>
+            <tr><td>Home Activity</td><td id="dHome">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">TR-069 MicroACS (Initial ADB Unlock)</div>
+        <div class="row">
+          <label>Series
+            <select id="acsSeries">
+              <option value="JMS">JMS (Housekeeping-PoC)</option>
+              <option value="JHS">JHS (eMudhra P-384)</option>
+            </select>
+          </label>
+          <label>PC IP <input id="pcIp" type="text" value="192.168.10.1" /></label>
+          <label>STB IP <input id="stbIp" type="text" value="192.168.10.2" /></label>
+        </div>
+        <div class="row">
+          <button id="btnAcsStart" class="btn primary">Start MicroACS</button>
+          <button id="btnAcsStop" class="btn">Stop</button>
+          <span id="acsState" class="status-text">Stopped</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">Systemless Pipeline</div>
+        <div class="step-list">
+          <div class="step">
+            <div>
+              <strong>1. Unlock &amp; Permissive</strong>
+              <div class="sub">Sets lock=10100000, EnableSelinux=permissive, otg_device=1 via BootEnv</div>
+              <label class="chk"><input type="checkbox" id="chkForceAsb" /> Override ASB &ge; 2024-06-01</label>
+            </div>
+            <button id="btnS1" class="btn">Run Stage 1</button>
+          </div>
+          <div class="step">
+            <div>
+              <strong>2. Backup Stock Boot</strong>
+              <div class="sub">Dumps strictly boot&lt;slot&gt;.img via rootshell2.jar / su</div>
+            </div>
+            <button id="btnS2" class="btn">Run Stage 2</button>
+          </div>
+          <div class="step">
+            <div>
+              <strong>3. Patch &amp; Flash Magisk</strong>
+              <div class="sub">Patches backed-up boot&lt;slot&gt;.img on-device (KEEPVERITY=true)</div>
+            </div>
+            <button id="btnS3" class="btn">Run Stage 3</button>
+          </div>
+          <div class="step">
+            <div>
+              <strong>4. Install Selected Modules</strong>
+              <div class="sub">Pushes checked modules/*.zip via magisk --install-module</div>
+            </div>
+            <button id="btnS4" class="btn primary">Run Stage 4</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">Install Custom APK</div>
+        <div class="row">
+          <input id="apkFile" type="file" accept=".apk" />
+          <button id="btnInstallApk" class="btn primary">Install APK</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">Recovery</div>
+        <div class="row">
+          <button id="btnDisableMods" class="btn warn">Disable All Modules</button>
+          <button id="btnRestoreBoot" class="btn danger">Restore Stock Boot</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="right-col">
+      <div class="panel">
+        <div class="panel-hd row-between">
+          <span>Magisk Modules (modules/*.zip)</span>
+          <span>
+            <button id="btnModAll" class="btn small">All</button>
+            <button id="btnModNone" class="btn small">None</button>
+          </span>
+        </div>
+        <div id="moduleList" class="mod-list">Loading...</div>
+      </div>
+
+      <div class="panel log-panel">
+        <div class="panel-hd row-between">
+          <span>Console Log</span>
+          <span>
+            <button id="btnCopyLog" class="btn small">Copy</button>
+            <button id="btnClearLog" class="btn small">Clear</button>
+          </span>
+        </div>
+        <pre id="logBox" class="log-box"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
