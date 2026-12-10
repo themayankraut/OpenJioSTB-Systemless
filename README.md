@@ -6,6 +6,8 @@
 - **Zero hardcoding:** Network adapter, active A/B slot (`ro.boot.slot_suffix`), block devices (`/dev/block/by-name/`), and `modules/*.zip` are discovered dynamically at runtime.
 - **License:** [PolyForm Strict 1.0.0](LICENSE.md) (noncommercial use only).
 
+> **Important Note on `JHS` Series:** `JHS` (`eMudhra P-384` TR-069 unlock) is implemented in MicroACS, **but `JHS` series STBs have not been explicitly tested on hardware yet.** If you test on a `JHS` STB or run into any issue, please open a GitHub Issue or message **`themayankraut`** on Discord.
+
 ## Before You Start (What You Need)
 
 1. **A Windows 10/11 PC** with an **Ethernet port** (or USB-to-Ethernet adapter).
@@ -39,8 +41,8 @@
 Run the first three stages in order from the **Systemless Pipeline** panel (wait for each stage to finish in the Console Log before starting the next):
 
 1. Click **`Run Stage 1`** (**Unlock & Permissive**) — unlocks the bootloader and enables SELinux permissive + USB OTG. *(Your STB will reboot; wait ~30 seconds, then click **`Connect`** → **`Probe`** again.)*
-2. Click **`Run Stage 2`** (**Backup Stock Boot**) — saves your STB's original `boot` image safely into `backups/<model>_<serial>/` on your PC. **Do not skip this** — it is your safety net.
-3. Click **`Run Stage 3`** (**Patch & Flash Magisk**) — patches your backed-up boot image on the STB and flashes Magisk. *(Your STB will reboot with Magisk root active; wait for it to boot up, then click **`Connect`** → **`Probe`** again and confirm **Magisk** shows as installed.)*
+2. Click **`Run Stage 2`** (**Backup Stock Boot**) — saves your STB's original `boot<slot>.img` (plus stock `bootup.bmp` and `logo.img`) safely into `backups/<model>_<serial>/` on your PC. **Do not skip this** — it is used for both adaptive bootlogo matching and **Full Stock Revert**.
+3. Click **`Run Stage 3`** (**Patch & Flash Magisk**) — patches your backed-up boot image on the STB headlessly (`KEEPVERITY=true`), flashes it with MD5 readback verification, populates `/data/adb/magisk/` headlessly, installs Magisk Manager, and flashes the stock-matched (`16bpp`/`24bpp`) bootlogo. *(Your STB will reboot with Magisk root active; wait for it to boot up, then click **`Connect`** → **`Probe`** again and confirm **Magisk** shows as installed.)*
 
 ### Step 4: Install Your Modules
 1. On the right panel under **Magisk Modules (`modules/*.zip`)**, check the modules you want (or click **`All`**):
@@ -61,9 +63,43 @@ Run the first three stages in order from the **Systemless Pipeline** panel (wait
 
 ---
 
-## If Something Goes Wrong (Recovery)
-- **Stuck on boot / bad module?** Click **`Disable All Modules`** in the **Recovery** panel (or let `jio_bootloop_protector` auto-disable them after 3 failed boots).
-- **Want to go back to stock boot?** Click **`Restore Stock Boot`** to flash back the original `boot` image saved in Stage 2.
+## What Each Module Provides (Full Transparency)
+
+| Module | What It Actually Does |
+|---|---|
+| **`jio_bootloop_protector`** *(Recommended)* | Counts consecutive boot attempts in `post-fs-data.sh`; if `sys.boot_completed=1` isn't reached within 90s for 3 boots in a row, it automatically creates `disable` flags on all other modules and reboots safely. |
+| **`jio_stb_core`** | Installs official `Klevico/Monet-Launcher` (`v1.1.6`) and sets it as default HOME; overlays custom `1920x1080 @ 30fps` `bootanimation.zip` + patched `libbootanimation.so`; mutes stock `bootvideo`; blocks Jio OTA/telemetry domains via `hosts`; hides 24 Jio systemless priv-apps via `.replace`; sets `service.adb.tcp.port=5555` + `ro.control_privapp_permissions=disable`. *(Note: a ~0.5s flash of stock animation may appear before Magisk's `post-fs-data` mounts the overlay.)* |
+| **`jio_remote_remapper`** | Runs `hotkeys_daemon.sh` + an on-device **BusyBox WebUI (`http://<STB_IP>:8080`)** with keylayout profiles. Supports **Triple-Tap to Map** on the TV remote AND live remapping from a browser. |
+| **`jio_assistant_mic`** | Systemless Google Assistant (`Katniss`), `GoogleTTS`, headless `AtvRemoteService` backend (no launcher icon), and 10 STB remote mic keylayout (`.kl`) profiles. |
+| **`jio_files_documentsui`** | Installs Material Files + Android `DocumentsUI` SAF file picker backend + priv-app permissions XML. |
+| **`jio_dolby_vision_atmos`** | Systemless Dolby Vision `media_codecs.xml` decoders, Amlogic/Dolby props, and sysfs tuning. **Prime-safe:** intentionally omits `libdolbyms12.so` / MS12 overrides (which mute Amazon Prime audio) and includes **no eFuse bypass**. |
+| **`jio_bt_hires_codecs`** | Disables hardware A2DP DSP offload (`persist.bluetooth.a2dp_offload.disabled=true`) to force Android Fluoride software encoding, unlocking **Sony LDAC** (auto quality + ABR), **Qualcomm aptX / aptX-HD**, and **AAC** with `4096` BT ring buffers. |
+| **`jio_packageinstaller_fix`** | Systemless `PackageInstaller` with Jio's artificial `mSuppressAppInstall` restriction removed so APKs install cleanly from file managers and storage. |
+| **`MindTheGapps-11.0.0-arm-ATV-Magisk`** *(GitHub Releases)* | LineageOS `MindTheGapps-11.0.0-arm-ATV` repacked as a Magisk module with **`SetupWraithPrebuilt` stripped** so it never hijacks boot into Google Setup Wizard. |
+
+---
+
+## Remote Button Remapping (`jio_remote_remapper`)
+
+You have **two ways** to remap your Jio remote shortcut buttons (YouTube, Prime, Netflix, Hotstar, Profile/Apps, JioTV/EPG, Help, Record, Color keys, `F8`–`F12`):
+
+### Method 1: Triple-Tap to Map (Directly on TV)
+1. Rapidly press any supported remote shortcut button **3 times within 600 ms**.
+2. The STB automatically opens the **All Apps** screen.
+3. Click any installed app — it is saved permanently to `/data/adb/hotkeys.conf` (systemless) and launches right away on future single presses.
+
+### Method 2: On-Device WebUI (`http://<STB_IP>:8080`)
+1. Connect your phone or PC to the same Wi-Fi/Ethernet network as the STB.
+2. Open **`http://<STB_IP>:8080`** (or `http://localhost:8080` on the STB) in a browser.
+3. Press any remote button to see the detected key code live, then pick the target app from the WebUI.
+
+---
+
+## Recovery & Manual Reboot Modes
+
+- **Stuck on boot / bad module?** Click **`Disable All Modules`** (`magisk --remove-modules`) in the **Recovery & Reboot Modes** panel (or let `jio_bootloop_protector` auto-disable them after 3 failed boots).
+- **Want to go back to 100% stock?** Click **`Full Stock Revert`** — this removes all Magisk modules and `/data/adb` state, uninstalls Magisk Manager, re-enables Jio setup apps, restores your backed-up `bootup.bmp` and `logo.img`, flashes your backed-up `boot<slot>.img` with MD5 verification, and reboots.
+- **Manual Reboot Modes:** Use **Reboot Normal**, **Recovery**, **Fastbootd**, or **Bootloader** from the **Recovery & Reboot Modes** panel (works for both ADB and Fastboot devices).
 
 ---
 
@@ -71,7 +107,12 @@ Run the first three stages in order from the **Systemless Pipeline** panel (wait
 
 1. **MicroACS (`JMS` / `JHS`)** — Auto-configures static Ethernet IP (`192.168.10.1`), runs DHCP, DNS, SNTP (`123`), HTTP (`80`), and TLS (`443`, `7443`, `7547`, `8443`, `9443`) to unlock ADB `:5555` (`Housekeeping-PoC` for `JMS`; pure-Python `eMudhra` P-384 for `JHS`).
 2. **Stage 1 — Bootloader Unlock & Permissive** — Unlocks bootloader (`lock=10100000`), sets `EnableSelinux=permissive` and `otg_device=1` via `CVE-2024-31317` + `bootenv.jar`.
-3. **Stage 2 — Backup Stock Boot** — Uses `rootshell2.jar` (or `su`) to back up strictly `boot<slot>.img` to `backups/<model>_<serial>/` (`vbmeta`/`vbmeta_system`/`dtbo` untouched).
-4. **Stage 3 — Headless Magisk Root** — Patches this device's own `boot<slot>.img` on-device via `Magisk` `boot_patch.sh` (`KEEPVERITY=true`), flashes with MD5 readback verification, and installs Magisk Manager.
+3. **Stage 2 — Backup Stock Boot & Logo** — Uses `rootshell2.jar` (or `su`) to back up `boot<slot>.img`, `bootup.bmp`, and `logo.img` to `backups/<model>_<serial>/` (`vbmeta`/`vbmeta_system`/`dtbo` untouched).
+4. **Stage 3 — Headless Magisk Root & Stock-Matched Bootlogo** — Patches this device's own `boot<slot>.img` on-device via `Magisk` `boot_patch.sh` (`KEEPVERITY=true`), flashes with MD5 readback verification, populates `/data/adb/magisk/` headlessly, installs Magisk Manager, and flashes a `16bpp`/`24bpp`-matched `bootup.bmp` + `logo.img`.
 5. **Stage 4 — Dynamic Magisk Modules** — Scans `modules/*.zip`, lets you pick which modules to install, and installs them via `magisk --install-module`.
-6. **Recovery Tools** — One-click **Disable All Modules** (`magisk --remove-modules`) or **Restore Stock Boot** from your per-device backup.
+6. **Recovery & Reboot Tools** — One-click **Disable All Modules**, **Full Stock Revert**, and **Manual Reboot Modes**.
+
+---
+
+## Issues & Support
+- Open an issue on [GitHub Issues](https://github.com/themayankraut/OpenJioSTB-Systemless/issues) or message **`themayankraut`** on Discord.
