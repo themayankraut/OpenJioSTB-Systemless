@@ -207,6 +207,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 serial = str(body.get("serial", "")).strip()
                 _run_bg("Restore Stock Boot", lambda: restore_stock_boot(CFG, serial, emit_log))
                 return self._send_json(200, {"started": True})
+            if path == "/api/reboot":
+                serial = str(body.get("serial", "")).strip()
+                mode = str(body.get("mode", "normal")).strip().lower()
+                if not serial:
+                    raise RuntimeError("Select a device first.")
+                if mode not in ("normal", "recovery", "fastboot", "bootloader"):
+                    raise RuntimeError(f"Invalid reboot mode: {mode}")
+                _, fb_out, _ = run(["fastboot", "devices"], timeout=5)
+                fb_serials = {ln.split()[0] for ln in fb_out.splitlines() if ln.strip()}
+                tool = "fastboot" if serial in fb_serials else "adb"
+                cmd = [tool, "-s", serial, "reboot"] if mode == "normal" else [tool, "-s", serial, "reboot", mode]
+                emit_log(f"Reboot ({mode}) via {tool}: {' '.join(cmd)}")
+                rc, out, err = run(cmd, timeout=20)
+                if rc != 0:
+                    raise RuntimeError(err or out or f"{tool} reboot failed (rc={rc})")
+                return self._send_json(200, {"ok": True, "message": out or "OK"})
             return self._send_json(404, {"error": "Unknown endpoint"})
         except Exception as e:
             return self._send_json(400, {"error": str(e)})

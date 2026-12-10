@@ -91,18 +91,39 @@ $("btnProbe").onclick = probeSelected;
 $("btnConnect").onclick = async () => {
   try {
     const res = await api("/api/connect", { ip: $("ipInput").value.trim() });
-    await refreshDevices();
+    await async function rebootMode(mode) {
+  try {
+    const r = await api("/api/reboot", { serial: selectedSerial(), mode });
+    appendLog(`Reboot (${mode}): ${r.message || "OK"}`);
+  } catch (e) { appendLog("Reboot error: " + e.message); }
+}
+
+refreshDevices();
     if (res.ok) await probeSelected();
   } catch (e) { appendLog("Connect error: " + e.message); }
 };
 $("btnAcsStart").onclick = async () => {
   try {
     await api("/api/acs/start", { series: $("acsSeries").value, pc_ip: $("pcIp").value, stb_ip: $("stbIp").value });
-    await refreshDevices();
+    await async function rebootMode(mode) {
+  try {
+    const r = await api("/api/reboot", { serial: selectedSerial(), mode });
+    appendLog(`Reboot (${mode}): ${r.message || "OK"}`);
+  } catch (e) { appendLog("Reboot error: " + e.message); }
+}
+
+refreshDevices();
   } catch (e) { appendLog("MicroACS error: " + e.message); }
 };
 $("btnAcsStop").onclick = async () => {
-  try { await api("/api/acs/stop", {}); await refreshDevices(); } catch (e) { appendLog(e.message); }
+  try { await api("/api/acs/stop", {}); await async function rebootMode(mode) {
+  try {
+    const r = await api("/api/reboot", { serial: selectedSerial(), mode });
+    appendLog(`Reboot (${mode}): ${r.message || "OK"}`);
+  } catch (e) { appendLog("Reboot error: " + e.message); }
+}
+
+refreshDevices(); } catch (e) { appendLog(e.message); }
 };
 $("btnS1").onclick = () => api("/api/stage1", { serial: selectedSerial(), force_asb: $("chkForceAsb").checked }).catch((e) => appendLog(e.message));
 $("btnS2").onclick = () => api("/api/stage2", { serial: selectedSerial() }).catch((e) => appendLog(e.message));
@@ -134,7 +155,7 @@ $("btnDisableMods").onclick = () => {
   }
 };
 $("btnRestoreBoot").onclick = () => {
-  if (confirm("Restore backed-up stock boot<slot>.img and reboot?")) {
+  if (confirm("Full stock revert: remove all Magisk modules, restore backed-up bootlogo + stock boot<slot>.img, and reboot?")) {
     api("/api/recover/restore_boot", { serial: selectedSerial() }).catch((e) => appendLog(e.message));
   }
 };
@@ -152,6 +173,13 @@ $("btnClearLog").onclick = () => ($("logBox").textContent = "");
 
 const es = new EventSource("/api/logs");
 es.onmessage = (ev) => appendLog(ev.data);
+
+async function rebootMode(mode) {
+  try {
+    const r = await api("/api/reboot", { serial: selectedSerial(), mode });
+    appendLog(`Reboot (${mode}): ${r.message || "OK"}`);
+  } catch (e) { appendLog("Reboot error: " + e.message); }
+}
 
 refreshDevices();
 loadModules();

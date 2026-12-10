@@ -101,10 +101,16 @@
       </div>
 
       <div class="panel">
-        <div class="panel-hd">Recovery</div>
-        <div class="row">
+        <div class="panel-hd">Recovery &amp; Reboot Modes</div>
+        <div class="row" style="margin-bottom:6px">
           <button id="btnDisableMods" class="btn warn">Disable All Modules</button>
-          <button id="btnRestoreBoot" class="btn danger">Restore Stock Boot</button>
+          <button id="btnRestoreBoot" class="btn danger">Full Stock Revert</button>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="rebootMode('normal')">Reboot Normal</button>
+          <button class="btn" onclick="rebootMode('recovery')">Recovery</button>
+          <button class="btn" onclick="rebootMode('fastboot')">Fastbootd</button>
+          <button class="btn" onclick="rebootMode('bootloader')">Bootloader</button>
         </div>
       </div>
     </section>
