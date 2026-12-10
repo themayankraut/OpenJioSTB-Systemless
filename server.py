@@ -1,12 +1,17 @@
 import http.server
 import json
 import mimetypes
+import os
 import pathlib
 import queue
 import socketserver
 import threading
 import time
 from typing import Dict
+
+_ASSETS_BIN = pathlib.Path(__file__).resolve().parent / "assets" / "bin"
+if _ASSETS_BIN.is_dir():
+    os.environ["PATH"] = f"{_ASSETS_BIN}{os.pathsep}{os.environ.get('PATH', '')}"
 
 from core.adb_tools import adb_connect, adb_devices, probe_device, run
 from core.magisk_ops import (

@@ -6,9 +6,26 @@ import time
 from typing import Dict, List, Optional, Tuple
 
 
+_ASSETS_BIN = pathlib.Path(__file__).resolve().parent.parent / "assets" / "bin"
+
+
+def _resolve_cmd(cmd: List[str]) -> List[str]:
+    if not cmd:
+        return cmd
+    exe = cmd[0]
+    if exe in ("adb", "fastboot"):
+        cand = _ASSETS_BIN / f"{exe}.exe"
+        if cand.is_file():
+            return [str(cand), *cmd[1:]]
+        cand_unix = _ASSETS_BIN / exe
+        if cand_unix.is_file():
+            return [str(cand_unix), *cmd[1:]]
+    return cmd
+
+
 def run(cmd: List[str], timeout: int = 30) -> Tuple[int, str, str]:
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(_resolve_cmd(cmd), capture_output=True, text=True, timeout=timeout)
         return p.returncode, p.stdout.strip(), p.stderr.strip()
     except Exception as e:
         return -1, "", str(e)
@@ -52,7 +69,7 @@ def adb_connect(ip: str, port: int = 5555) -> Tuple[bool, str]:
 
 def adb_shell(serial: str, script: str, timeout: int = 30) -> Tuple[int, str, str]:
     p = subprocess.run(
-        ["adb", "-s", serial, "shell", "sh"],
+        _resolve_cmd(["adb", "-s", serial, "shell", "sh"]),
         input=script,
         capture_output=True,
         text=True,
@@ -213,7 +230,7 @@ def adb_push_with_progress(
         probe_cmd = f"stat -c %s '{dst}' 2>/dev/null || wc -c < '{dst}' 2>/dev/null || echo 0"
 
     p = subprocess.Popen(
-        ["adb", "-s", serial, "push", str(src), dst],
+        _resolve_cmd(["adb", "-s", serial, "push", str(src), dst]),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
