@@ -99,12 +99,10 @@ def root_shell(
         )
         return adb_shell(serial, cmd, timeout=timeout)
 
-    tmp_sh = "/data/local/tmp/_ojtk_rs.sh"
     b64 = base64.b64encode(script.encode("utf-8")).decode("ascii")
     wrapper = (
-        f"echo {b64} | base64 -d > {tmp_sh} && chmod 755 {tmp_sh} && "
-        f"CLASSPATH={rootshell_jar} /system/bin/app_process / RootShell2 -c 'sh {tmp_sh}'; "
-        f"_r=$?; rm -f {tmp_sh}; exit $_r"
+        f"CLASSPATH={rootshell_jar} /system/bin/app_process / RootShell2 -c "
+        f"'eval \"$(echo {b64} | base64 -d)\"'"
     )
     return adb_shell(serial, wrapper, timeout=timeout)
 

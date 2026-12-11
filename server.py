@@ -80,6 +80,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         return
 
+    def handle(self):
+        try:
+            super().handle()
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            pass
+
     def _send_json(self, code: int, obj: object):
         body = json.dumps(obj).encode("utf-8")
         self.send_response(code)
