@@ -169,8 +169,10 @@ def stage1_unlock_and_permissive(cfg: ToolkitConfig, serial: str, force_asb: boo
     if _wait_device(serial, log, timeout_s=120) != "device":
         raise RuntimeError("Device did not return authorized on ADB after Stage 1 reboot.")
     after = probe_device(serial)
+    if not after.get("unlocked"):
+        raise RuntimeError(f"Bootloader is still locked ({after.get('VBOOT')}) after reboot.")
     if not after.get("permissive"):
-        raise RuntimeError(f"SELinux is still {after.get('SELINUX')} after reboot.")
+        log("WARNING: SELinux is still Enforcing after reboot (U-Boot on this model/build ignores EnableSelinux=permissive). Proceeding with unlocked bootloader.")
     _dismiss_fti(serial, log)
     log(f"Stage 1 complete: unlocked={after.get('unlocked')}, SELinux={after.get('SELINUX')}, UDC={after.get('UDC')}")
     return {"status": "ok", "info": probe_device(serial)}
@@ -180,10 +182,10 @@ def stage2_backup_boot(cfg: ToolkitConfig, serial: str, log: Callable[[str], Non
     info = probe_device(serial)
     if not info.get("ok"):
         raise RuntimeError(f"Device {serial} not reachable.")
-    if not info.get("permissive"):
-        raise RuntimeError("SAFETY BLOCK: Stage 2 requires SELinux=Permissive. Run Stage 1 first.")
     if not info.get("unlocked"):
         raise RuntimeError("SAFETY BLOCK: Bootloader must be unlocked (orange) before backing up/patching boot.")
+    if not info.get("permissive"):
+        log("WARNING: SELinux is Enforcing; attempting Stage 2 backup via RootShell2/su anyway...")
 
     _ensure_root_available(cfg, serial, info, log)
     part = _boot_part_name(info)
@@ -393,8 +395,10 @@ def stage3_patch_and_flash_magisk(cfg: ToolkitConfig, serial: str, log: Callable
     info = probe_device(serial)
     if not info.get("ok"):
         raise RuntimeError(f"Device {serial} not reachable.")
-    if not info.get("permissive") or not info.get("unlocked"):
-        raise RuntimeError("SAFETY BLOCK: Stage 3 requires unlocked bootloader + SELinux Permissive.")
+    if not info.get("unlocked"):
+        raise RuntimeError("SAFETY BLOCK: Stage 3 requires an unlocked bootloader (orange).")
+    if not info.get("permissive"):
+        log("WARNING: SELinux is Enforcing; Magisk will patch SELinux policies at boot.")
     if not cfg.magisk_apk.exists():
         raise RuntimeError(f"Missing {cfg.magisk_apk}")
 
