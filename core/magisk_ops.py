@@ -213,7 +213,13 @@ def stage2_backup_boot(cfg: ToolkitConfig, serial: str, log: Callable[[str], Non
         f"md5sum /data/local/tmp/_{part}_bak.img"
     )
     rc, out, err = root_shell(serial, dump_cmd, timeout=90)
-    if rc != 0:
+    if rc != 0 or "not found" in (out + err).lower():
+        if not info.get("permissive"):
+            raise RuntimeError(
+                f"SELinux=Enforcing blocked RootShell2 from reading {part}. "
+                f"Place a stock {part}.img at {dst} to continue to Stage 3 (fastbootd flash), "
+                f"or use a firmware whose U-Boot honors EnableSelinux=permissive."
+            )
         raise RuntimeError(f"{part} dump failed: {err or out}")
     log(out)
 
@@ -456,7 +462,26 @@ def stage3_patch_and_flash_magisk(cfg: ToolkitConfig, serial: str, log: Callable
         root_shell(serial, "rm -rf /data/local/tmp/_magisk_patch", timeout=15)
         log(out_f or err_f)
         if rc_f != 0:
-            raise RuntimeError(f"Magisk boot flash/verify failed: {err_f or out_f}")
+            hw = str(info.get("SERIAL", "") or "").strip()
+            if not info.get("permissive") and hw:
+                log(f"Direct dd blocked by SELinux=Enforcing; falling back to fastbootd flash for {part} (connect USB OTG)...")
+                run(["adb", "-s", serial, "reboot", "fastboot"], timeout=20)
+                fb_ok = False
+                for _ in range(45):
+                    _, fb_out, _ = run(["fastboot", "devices"], timeout=5)
+                    if any(ln.split()[0] == hw for ln in fb_out.splitlines() if ln.strip()):
+                        fb_ok = True
+                        break
+                    time.sleep(2)
+                if not fb_ok:
+                    raise RuntimeError(f"Device {hw} did not appear in fastbootd. Connect USB OTG and retry.")
+                rc_fb, out_fb, err_fb = run(["fastboot", "-s", hw, "flash", part, str(patched_local)], timeout=120)
+                log("\n".join(x for x in (out_fb, err_fb) if x))
+                if rc_fb != 0:
+                    raise RuntimeError(f"fastboot flash {part} failed: {err_fb or out_fb}")
+                run(["fastboot", "-s", hw, "reboot"], timeout=20)
+            else:
+                raise RuntimeError(f"Magisk boot flash/verify failed: {err_f or out_f}")
 
     log("Installing Magisk Manager APK...")
     run(["adb", "-s", serial, "install", "-r", "-d", str(cfg.magisk_apk)], timeout=90)
