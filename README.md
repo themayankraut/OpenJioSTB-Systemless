@@ -13,7 +13,7 @@
 1. **A Windows 10/11 PC** with an **Ethernet port** (or USB-to-Ethernet adapter).
 2. **An Ethernet (LAN) cable** connecting your Jio STB directly to your PC's Ethernet port.
 3. **Python 3.10 or newer** installed on Windows (make sure **"Add Python to PATH"** is checked during installation).
-4. **ADB (`adb.exe`)** — either install Android Platform Tools and add it to `PATH`, or place `adb.exe` (and its DLLs) inside `assets/bin/`.
+4. **ADB & Fastboot (`adb.exe`, `fastboot.exe`)** — **already pre-bundled** inside `assets/bin/` (no separate Platform Tools download needed).
 5. *(Optional)* **Google Apps (GApps):** Download `MindTheGapps-11.0.0-arm-ATV-Magisk.zip` from the **GitHub Releases** page and drop it into the `modules/` folder (it is >100 MB, so GitHub doesn't store it in the main repo).
 
 ---
